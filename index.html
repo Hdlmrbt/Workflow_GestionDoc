@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portail des Demandes Administratives — Test n8n</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🎓</div>
+        <div>
+          <h1>Portail des Demandes Administratives</h1>
+          <p class="subtitle">Interface de test connectée à votre workflow n8n (Tri IA Gemini + Validation)</p>
+        </div>
+      </div>
+
+      <div class="webhook-bar">
+        <label for="webhookUrl">URL Webhook n8n</label>
+        <div class="webhook-input-row">
+          <input
+            type="url"
+            id="webhookUrl"
+            placeholder="http://localhost:5678/webhook-test/demande-admin"
+            autocomplete="off"
+          />
+          <button type="button" id="toggleModeBtn" class="btn-secondary btn-sm" title="Basculer entre /webhook-test/ et /webhook/">
+            Mode : Test
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <!-- Colonne gauche : Formulaire -->
+      <section class="card form-card">
+        <div class="card-header">
+          <h2>Nouvelle demande étudiante</h2>
+          <span class="badge badge-neutral">4 champs n8n</span>
+        </div>
+
+        <div class="presets">
+          <span class="presets-label">Scénarios de test rapide :</span>
+          <div class="preset-chips">
+            <button type="button" class="chip" data-preset="attestation_paye">Attestation (Payé · 204398)</button>
+            <button type="button" class="chip" data-preset="attestation_non_paye">Attestation (Non payé · 204399)</button>
+            <button type="button" class="chip" data-preset="releve_deja_delivre">Relevé S1 25-26 (Délivré · 204398)</button>
+            <button type="button" class="chip" data-preset="releve_a_recuperer">Relevé S1 25-26 (À délivrer · 204399)</button>
+            <button type="button" class="chip" data-preset="releve_en_cours">Relevé S1 26-27 (En cours)</button>
+            <button type="button" class="chip" data-preset="convention">Convention de stage</button>
+            <button type="button" class="chip" data-preset="autre">Demande floue (Autre)</button>
+          </div>
+        </div>
+
+        <form id="requestForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="nomComplet">Nom complet <span class="req">*</span></label>
+              <input type="text" id="nomComplet" name="Nom complet" placeholder="Ex. Houda Lamrabet" required />
+            </div>
+
+            <div class="field">
+              <label for="numEtudiant">N° étudiant <span class="req">*</span></label>
+              <input type="text" id="numEtudiant" name="N° étudiant" placeholder="Ex. 204398" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="email">Email <span class="req">*</span></label>
+            <input type="email" id="email" name="Email" placeholder="Ex. etudiant@ecole.fr" required />
+          </div>
+
+          <div class="field">
+            <label for="demande">Votre demande <span class="req">*</span></label>
+            <textarea
+              id="demande"
+              name="Votre demande"
+              rows="4"
+              placeholder="Attestation de scolarité, relevé de notes (précisez le semestre et l'année), convention de stage (entreprise et dates)..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="submitBtn" class="btn-primary">
+              <span class="btn-text">Envoyer au workflow n8n</span>
+              <span class="spinner hidden" aria-hidden="true"></span>
+            </button>
+            <button type="button" id="resetBtn" class="btn-ghost">Effacer</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Colonne droite : Résultat & Historique -->
+      <div class="side-column">
+        <section class="card result-card">
+          <div class="card-header">
+            <h2>Résultat du traitement IA</h2>
+            <span id="statusPill" class="badge badge-neutral">En attente</span>
+          </div>
+
+          <div id="resultEmpty" class="empty-state">
+            <p>Soumettez une demande ou cliquez sur un scénario de test pour déclencher le workflow n8n et afficher la décision en direct.</p>
+          </div>
+
+          <div id="resultLoading" class="loading-state hidden">
+            <div class="pulse-ring"></div>
+            <p>Exécution du workflow n8n en cours…</p>
+            <small>Analyse Gemini → Validation → Google Sheets &amp; Gmail</small>
+          </div>
+
+          <div id="resultError" class="error-box hidden"></div>
+
+          <div id="resultContent" class="result-content hidden">
+            <div class="result-top">
+              <div>
+                <div class="ref-label">Référence</div>
+                <div id="resId" class="ref-value">—</div>
+              </div>
+              <span id="resRoute" class="badge">—</span>
+            </div>
+
+            <div class="kv-grid">
+              <div class="kv">
+                <span>Catégorie</span>
+                <strong id="resCategorie">—</strong>
+              </div>
+              <div class="kv">
+                <span>Service</span>
+                <strong id="resService">—</strong>
+              </div>
+              <div class="kv">
+                <span>Urgence</span>
+                <strong id="resUrgence">—</strong>
+              </div>
+              <div class="kv">
+                <span>Confiance IA</span>
+                <div class="confidence-wrap">
+                  <div class="confidence-bar"><div id="resConfianceBar"></div></div>
+                  <strong id="resConfiance">—</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="result-block">
+              <span class="block-label">Statut initial</span>
+              <p id="resStatut">—</p>
+            </div>
+
+            <div class="result-block">
+              <span class="block-label">Résumé IA</span>
+              <p id="resResume">—</p>
+            </div>
+
+            <div id="resMotifsBlock" class="result-block hidden">
+              <span class="block-label">Motifs d'escalade</span>
+              <p id="resMotifs">—</p>
+            </div>
+
+            <div id="resDetailsBlock" class="result-block hidden">
+              <span class="block-label">Détails extraits</span>
+              <div id="resDetails" class="details-tags"></div>
+            </div>
+
+            <details class="raw-json">
+              <summary>Voir la réponse JSON brute de n8n</summary>
+              <pre id="resRawJson"></pre>
+            </details>
+          </div>
+        </section>
+
+        <section class="card history-card">
+          <div class="card-header">
+            <h2>Historique des tests</h2>
+            <button type="button" id="clearHistoryBtn" class="btn-ghost btn-sm">Vider</button>
+          </div>
+          <div id="historyList" class="history-list">
+            <p class="muted">Aucun test envoyé pour le moment.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
