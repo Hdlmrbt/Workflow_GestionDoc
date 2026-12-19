@@ -1,6 +1,7 @@
-const DEFAULT_WEBHOOK_URL = "http://localhost:5678/webhook-test/demande-admin";
+const DEFAULT_WEBHOOK_URL = "http://localhost:5678/webhook/demande-admin";
 const STORAGE_URL_KEY = "n8n_demandes_webhook_url";
 const STORAGE_HISTORY_KEY = "n8n_demandes_history";
+const STORAGE_BINOME_KEY = "emsi_demandes_binome";
 
 const PRESETS = {
   attestation_paye: {
@@ -56,6 +57,7 @@ const CATEGORY_LABELS = {
 
 const webhookUrlInput = document.getElementById("webhookUrl");
 const toggleModeBtn = document.getElementById("toggleModeBtn");
+const navModeText = document.getElementById("navModeText");
 const form = document.getElementById("requestForm");
 const submitBtn = document.getElementById("submitBtn");
 const resetBtn = document.getElementById("resetBtn");
@@ -68,13 +70,65 @@ const resultError = document.getElementById("resultError");
 const resultContent = document.getElementById("resultContent");
 const historyList = document.getElementById("historyList");
 
+// Binôme elements
+const binomeDisplay = document.getElementById("binomeDisplay");
+const footerBinome = document.getElementById("footerBinome");
+const avatar1 = document.getElementById("avatar1");
+const avatar2 = document.getElementById("avatar2");
+const binomeEditor = document.getElementById("binomeEditor");
+const member1Input = document.getElementById("member1Input");
+const member2Input = document.getElementById("member2Input");
+const saveBinomeBtn = document.getElementById("saveBinomeBtn");
+const cancelBinomeBtn = document.getElementById("cancelBinomeBtn");
+
+function getInitials(name, fallback) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return fallback;
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function loadBinome() {
+  let saved = { m1: "Houda Lamrabet", m2: "Nom du Binôme" };
+  try {
+    const raw = localStorage.getItem(STORAGE_BINOME_KEY);
+    if (raw) saved = { ...saved, ...JSON.parse(raw) };
+  } catch { /* ignore */ }
+  applyBinome(saved.m1, saved.m2);
+}
+
+function applyBinome(m1, m2) {
+  const name1 = (m1 || "Houda Lamrabet").trim();
+  const name2 = (m2 || "Nom du Binôme").trim();
+  const label = `${name1} & ${name2}`;
+  binomeDisplay.textContent = label;
+  footerBinome.textContent = `Travail en binôme : ${label}`;
+  avatar1.textContent = getInitials(name1, "M1");
+  avatar2.textContent = getInitials(name2, "M2");
+  member1Input.value = name1;
+  member2Input.value = name2;
+}
+
+
+cancelBinomeBtn.addEventListener("click", () => {
+  binomeEditor.classList.add("hidden");
+});
+
+saveBinomeBtn.addEventListener("click", () => {
+  const m1 = member1Input.value.trim() || "Houda Lamrabet";
+  const m2 = member2Input.value.trim() || "Nom du Binôme";
+  localStorage.setItem(STORAGE_BINOME_KEY, JSON.stringify({ m1, m2 }));
+  applyBinome(m1, m2);
+  binomeEditor.classList.add("hidden");
+});
+
 // Init webhook URL
 webhookUrlInput.value = localStorage.getItem(STORAGE_URL_KEY) || DEFAULT_WEBHOOK_URL;
-updateModeButtonLabel();
+updateModeLabels();
 
 webhookUrlInput.addEventListener("input", () => {
   localStorage.setItem(STORAGE_URL_KEY, webhookUrlInput.value.trim());
-  updateModeButtonLabel();
+  updateModeLabels();
 });
 
 toggleModeBtn.addEventListener("click", () => {
@@ -85,19 +139,23 @@ toggleModeBtn.addEventListener("click", () => {
     webhookUrlInput.value = current.replace("/webhook/", "/webhook-test/");
   }
   localStorage.setItem(STORAGE_URL_KEY, webhookUrlInput.value.trim());
-  updateModeButtonLabel();
+  updateModeLabels();
 });
 
-function updateModeButtonLabel() {
-  const url = webhookUrlInput.value.trim();
-  toggleModeBtn.textContent = url.includes("/webhook-test/") ? "Mode : Test" : "Mode : Prod";
+function updateModeLabels() {
+  const isTest = webhookUrlInput.value.trim().includes("/webhook-test/");
+  toggleModeBtn.textContent = isTest ? "Mode : Test" : "Mode : Prod";
+  navModeText.textContent = isTest ? "n8n · Mode Test" : "n8n · Mode Prod";
 }
 
 // Presets
-document.querySelectorAll(".chip[data-preset]").forEach((btn) => {
+const presetChips = document.querySelectorAll(".chip[data-preset]");
+presetChips.forEach((btn) => {
   btn.addEventListener("click", () => {
     const p = PRESETS[btn.dataset.preset];
     if (!p) return;
+    presetChips.forEach((c) => c.classList.remove("active"));
+    btn.classList.add("active");
     document.getElementById("nomComplet").value = p.nom;
     document.getElementById("email").value = p.email;
     document.getElementById("numEtudiant").value = p.num;
@@ -107,6 +165,7 @@ document.querySelectorAll(".chip[data-preset]").forEach((btn) => {
 
 resetBtn.addEventListener("click", () => {
   form.reset();
+  presetChips.forEach((c) => c.classList.remove("active"));
 });
 
 clearHistoryBtn.addEventListener("click", () => {
@@ -120,7 +179,7 @@ form.addEventListener("submit", async (e) => {
 
   const url = webhookUrlInput.value.trim();
   if (!url) {
-    showError("URL Webhook manquante", "Renseigne l'URL du Webhook n8n en haut à droite.");
+    showError("URL Webhook manquante", "Renseigne l'URL du Webhook n8n dans la barre de configuration.");
     return;
   }
 
@@ -166,7 +225,7 @@ form.addEventListener("submit", async (e) => {
     showError(
       "Impossible de contacter n8n",
       isNetworkError
-        ? "Vérifie que : 1) n8n est démarré, 2) en Mode Test tu as cliqué sur « Execute workflow » dans n8n (ou activé le workflow en Mode Prod), 3) le nœud Webhook autorise CORS (Allowed Origins: *)."
+        ? "Vérifie que : 1) n8n est démarré, 2) le workflow est publié (Mode Prod) ou en écoute via Execute workflow (Mode Test), 3) le Webhook autorise CORS (Allowed Origins: *)."
         : err.message
     );
   } finally {
@@ -178,7 +237,7 @@ function setLoading(isLoading) {
   submitBtn.disabled = isLoading;
   submitBtn.querySelector(".btn-text").textContent = isLoading
     ? "Traitement en cours..."
-    : "Envoyer au workflow n8n";
+    : "Envoyer la demande";
   submitBtn.querySelector(".spinner").classList.toggle("hidden", !isLoading);
 
   if (isLoading) {
@@ -286,6 +345,11 @@ function getHistory() {
 
 function renderHistory() {
   const list = getHistory();
+  const autoCount = list.filter((i) => i.response?.route === "auto").length;
+  const humanCount = list.length - autoCount;
+  document.getElementById("statTotal").textContent = `${list.length} demande${list.length > 1 ? "s" : ""}`;
+  document.getElementById("statBreakdown").textContent = `${autoCount} auto · ${humanCount} humain`;
+
   if (!list.length) {
     historyList.innerHTML = '<p class="muted">Aucun test envoyé pour le moment.</p>';
     return;
@@ -318,4 +382,5 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+loadBinome();
 renderHistory();
